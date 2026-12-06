@@ -1,0 +1,156 @@
+@baseUrl = http://localhost:3000
+@materialId = 00000000-0000-4000-8000-000000000000
+@userId = 00000000-0000-4000-8000-000000000000
+
+### 1. Реєстрація будівельника (роль BUILDER за замовчуванням)
+POST {{baseUrl}}/auth/register HTTP/1.1
+Content-Type: application/json
+
+{
+  "email": "builder@site.ua",
+  "password": "Builder2026"
+}
+
+### Повторна реєстрація (409)
+POST {{baseUrl}}/auth/register HTTP/1.1
+Content-Type: application/json
+
+{
+  "email": "builder@site.ua",
+  "password": "Another123"
+}
+
+### Невалідні дані (400)
+POST {{baseUrl}}/auth/register HTTP/1.1
+Content-Type: application/json
+
+{
+  "email": "builder-at-site",
+  "password": "123"
+}
+
+### 2. Логін будівельника
+# @name builderLogin
+POST {{baseUrl}}/auth/login HTTP/1.1
+Content-Type: application/json
+
+{
+  "email": "builder@site.ua",
+  "password": "Builder2026"
+}
+
+### Невірний пароль (401)
+POST {{baseUrl}}/auth/login HTTP/1.1
+Content-Type: application/json
+
+{
+  "email": "builder@site.ua",
+  "password": "WrongPass1"
+}
+
+### 3. Поточний користувач
+GET {{baseUrl}}/auth/me HTTP/1.1
+Authorization: Bearer {{builderLogin.response.body.accessToken}}
+
+### Каталог без токена (401)
+GET {{baseUrl}}/materials HTTP/1.1
+
+### 4. Перегляд каталогу матеріалів (ADMIN, SUPPLIER, BUILDER)
+GET {{baseUrl}}/materials?sortBy=price&order=ASC HTTP/1.1
+Authorization: Bearer {{builderLogin.response.body.accessToken}}
+
+### Паспорт безпеки матеріалу
+GET {{baseUrl}}/materials/{{materialId}}/safety-sheet HTTP/1.1
+Authorization: Bearer {{builderLogin.response.body.accessToken}}
+
+### 5. BUILDER намагається змінити залишок (403)
+PATCH {{baseUrl}}/materials/{{materialId}}/stock HTTP/1.1
+Authorization: Bearer {{builderLogin.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "quantity": 100
+}
+
+### 6. Логін адміністратора (з ADMIN_EMAIL / ADMIN_PASSWORD)
+# @name adminLogin
+POST {{baseUrl}}/auth/login HTTP/1.1
+Content-Type: application/json
+
+{
+  "email": "admin@materials.local",
+  "password": "Admin12345"
+}
+
+### Користувачі (лише ADMIN)
+GET {{baseUrl}}/users HTTP/1.1
+Authorization: Bearer {{adminLogin.response.body.accessToken}}
+
+### 7. ADMIN призначає роль SUPPLIER
+PATCH {{baseUrl}}/users/{{userId}}/role HTTP/1.1
+Authorization: Bearer {{adminLogin.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "role": "SUPPLIER"
+}
+
+### 8. Логін постачальника
+# @name supplierLogin
+POST {{baseUrl}}/auth/login HTTP/1.1
+Content-Type: application/json
+
+{
+  "email": "supplier@site.ua",
+  "password": "Supplier2026"
+}
+
+### SUPPLIER оновлює залишок
+PATCH {{baseUrl}}/materials/{{materialId}}/stock HTTP/1.1
+Authorization: Bearer {{supplierLogin.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "quantity": 250,
+  "operation": "increase"
+}
+
+### SUPPLIER оновлює паспорт безпеки
+PUT {{baseUrl}}/materials/{{materialId}}/safety-sheet HTTP/1.1
+Authorization: Bearer {{supplierLogin.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "hazardClass": 3,
+  "storageConditions": "Сухий склад, піддони, без прямого сонця",
+  "validUntil": "2029-06-30"
+}
+
+### SUPPLIER додає матеріал
+POST {{baseUrl}}/materials HTTP/1.1
+Authorization: Bearer {{supplierLogin.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "sku": "OSB3-12-2500",
+  "title": "Плита OSB-3 12 мм 2500×1250",
+  "price": 589,
+  "unitOfMeasure": "pcs",
+  "stockQuantity": 80,
+  "weightPerUnitKg": 23.5,
+  "standards": ["EN 300:2006"]
+}
+
+### SUPPLIER не може видалити матеріал (403)
+DELETE {{baseUrl}}/materials/{{materialId}} HTTP/1.1
+Authorization: Bearer {{supplierLogin.response.body.accessToken}}
+
+### 9. Замовлення від імені поточного користувача
+POST {{baseUrl}}/orders HTTP/1.1
+Authorization: Bearer {{builderLogin.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "materialId": "{{materialId}}",
+  "quantity": 12
+}
